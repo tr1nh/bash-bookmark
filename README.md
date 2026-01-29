@@ -1,49 +1,86 @@
-# Bash bookmark
+# Bash Bookmark
 
 ## Description
 
-Script for storing working directory like pushd and popd command
+A simple and efficient script for storing and quickly navigating to directories, URLs, and other strings in Linux. It works similarly to `pushd` and `popd` but with persistent storage and easy searching.
 
-![demo-image](./images/demo.gif)
+## Features
+
+- **Store strings**: Save paths, URLs, or any text for quick retrieval.
+- **Quick Navigation**: Jump to bookmarked directories instantly.
+- **Search**: Case-insensitive search through your bookmarks.
+- **Duplicate Prevention**: Automatically detects and prevents adding duplicate bookmarks.
+- **Purge**: Quickly clean up bookmarks that point to non-existent directories while keeping URLs and other strings.
+- **No Dependencies**: Uses only standard core utilities (`bash`, `awk`, `sed`, `grep`).
+
+## Installation
+
+Add the following line to your `~/.bashrc` or `~/.zshrc` file:
+
+```bash
+source /path/to/bookmark.sh
+```
+
+Restart your terminal or run `source ~/.bashrc`.
 
 ## Usage
 
+### Commands
+
+- `b`: Bookmark management (List, Add, Remove, Search, Purge)
+- `c`: Change directory to a bookmark
+
+### Options for `b`
+
+| Option | Argument | Description |
+| :--- | :--- | :--- |
+| `a` | `[path]` | Add a bookmark (defaults to current directory) |
+| `l` | | List all bookmarks with their indices |
+| `r` | `[index]` | Remove a bookmark by its index |
+| `g` | `[string]`| Search for bookmarks matching the string |
+| `p` | | Purge bookmarks pointing to non-existent directories |
+| `f` | `[file]` | Set a custom bookmark file for the current session |
+| `h` | | Show help message |
+
+### Examples
+
+```bash
+# Add current directory
+b a
+
+# Add a specific directory
+b a /var/log
+
+# Add a URL
+b a https://github.com
+
+# List bookmarks
+b l
+# Output:
+# 1 /home/user/projects
+# 2 /var/log
+# 3 https://github.com
+
+# Change directory to bookmark #1
+c 1
+
+# Change directory to a bookmark matching "log"
+c log
+
+# Search for bookmarks containing "git"
+b g git
+
+# Remove the second bookmark
+b r 2
+
+# Clean up dead directory bookmarks
+b p
 ```
-  NAME
-        b - bookmark management
-        c - change diretory to a bookmark
 
-  USAGE
-        b [option] [index | string]
-        c [index | string]
+## Configuration
 
-        You need source this script before use command b and c.
-        Run this command to source this script:
+By default, bookmarks are stored in `~/.bookmark`. You can override this by setting the `BM_FILE` environment variable in your shell profile:
 
-        echo "source $(pwd)/bookmark.sh" >> ~/.bashrc
-
-        You can change bookmark file location by edit BM_FILE variable in this script
-
-  OPTIONS
-        f [file path]           Overwrite bookmark file
-        a [diretory path]       Add diretory to list bookmarks
-                                Without any diretory path will auto get current diretory
-        l                       List bookmark file with index
-        i [index]               Get a bookmark by index
-        g [string]              Get bookmark which match string
-        o [index | string]      Get a bookmark by index or match string
-                                If match many bookmark, auto get first one.
-        r [index]               Remove a bookmark by index
-
-  EXAMPLES
-        b a /media/cdrom        Add a diretory to bookmark
-        b l                     Print list bookmarks
-        b                       Shorthand command to print list bookmarks
-        b i 1                   Get first bookmark
-        b 1                     Shorthand command to get first bookmark
-        b g cdrom               Get bookmark which contain string "cdrom"
-        b cdrom                 Shorthand command to get bookmark which contain string "cdrom"
-        b media.*cdrom          Get bookmark which have both "media" and "cdrom" string.
-        c 1                     Change diretory to first bookmark
-        c cdrom                 Change diretory to bookmark match "cdrom" string
+```bash
+export BM_FILE="$HOME/.my_bookmarks"
 ```
