@@ -1,163 +1,184 @@
 #!/usr/bin/env bash
 
-# Store list directories into a text file and query like commands: pushd, popd.
+# Bash Bookmark
+# A script to manage and quickly navigate to bookmarked paths and strings.
 
+# Configuration
+BM_FILE="${BM_FILE:-$HOME/.bookmark}"
 
-# set file bookmark:
-BM_FILE=~/.bookmark
+# Ensure bookmark file exists
+_bm_init() {
+  [[ -f "$BM_FILE" ]] || touch "$BM_FILE"
+}
 
-# the way end program (source | command):
-if [ "$0" != "$BASH_SOURCE" ]; then
-  EXIT=return
-else
-  EXIT=exit
-fi
-
-# help:
+# Display help message
 _bm_help() {
-  echo -e "
-  NAME
-  \tb - bookmark management
-  \tc - change diretory to a bookmark
+  cat << EOF
+NAME
+    b - bookmark management
+    c - change directory to a bookmark
 
-  USAGE
-  \tb [option] [index | string]
-  \tc [index | string]
+USAGE
+    b [option] [index | string]
+    c [index | string]
 
-  \tYou need source this script before use command b and c.
-  \tRun this command to source this script:
+    Source this script to use 'b' and 'c' commands:
+    echo "source $(realpath "${BASH_SOURCE[0]}")" >> ~/.bashrc
 
-  \techo \"source \$(pwd)/bookmark.sh\" >> ~/.bashrc
+OPTIONS
+    f [file]           Set bookmark file
+    a [path]           Add directory or string (default: current directory)
+    l                  List bookmarks with index
+    i [index]          Get bookmark by index
+    g [string]         Search bookmarks matching string
+    r [index]          Remove bookmark by index
+    p                  Purge non-existent directory bookmarks
+    h                  Show this help
 
-  \tYou can change bookmark file location by edit BM_FILE variable in this script
-
-  OPTIONS
-  \tf [file path]\t\tOverwrite bookmark file
-  \ta [diretory path]\tAdd diretory to list bookmarks
-  \t\t\t\tWithout any diretory path will auto get current diretory
-  \tl\t\t\tList bookmark file with index
-  \ti [index]\t\tGet a bookmark by index
-  \tg [string]\t\tGet bookmark which match string
-  \to [index | string]\tGet a bookmark by index or match string 
-  \t\t\t\tIf match many bookmark, auto get first one.
-  \tr [index]\t\tRemove a bookmark by index
-
-  EXAMPLES
-  \tb a /media/cdrom\tAdd a diretory to bookmark
-  \tb l\t\t\tPrint list bookmarks
-  \tb\t\t\tShorthand command to print list bookmarks
-  \tb i 1\t\t\tGet first bookmark
-  \tb 1\t\t\tShorthand command to get first bookmark
-  \tb g cdrom\t\tGet bookmark which contain string \"cdrom\"
-  \tb cdrom\t\t\tShorthand command to get bookmark which contain string \"cdrom\"
-  \tb media.*cdrom\t\tGet bookmark which have both \"media\" and \"cdrom\" string.
-  \tc 1\t\t\tChange diretory to first bookmark
-  \tc cdrom\t\t\tChange diretory to bookmark match \"cdrom\" string
-  "
+EXAMPLES
+    b a /media/cdrom   Add a directory
+    b l                List bookmarks
+    b cdrom            Search for "cdrom"
+    c 1                Change to first bookmark
+EOF
 }
 
-# overwrite bookmark file:
-_bm_overwrite_bookmark_file() {
-  BM_FILE="$1"
-}
-
-# add:
-_bm_add() {
-  if [ -z "$1" ]; then
-    echo $(pwd) >> "$BM_FILE"
-  else
-    echo "$1" >> "$BM_FILE"
-  fi
-  _bm_list
-}
-
-# list:
+# List bookmarks with indices
 _bm_list() {
-  awk '{print NR,$0}' "$BM_FILE"
+  _bm_init
+  awk '{print NR, $0}' "$BM_FILE"
 }
 
-# get by index:
-_bm_get_by_index() {
-  bookmark=$(sed "$1!d" "$BM_FILE")
-  echo "$bookmark"
-}
-
-# get by grep string:
-_bm_get_by_grep() {
-  _bm_list | grep "$1"
-}
-
-_bm_get_one() {
-  pattern='^[0-9]+$'
-  if [[ "$1" =~ $pattern ]]; then
-    bookmark=$(_bm_get_by_index "$1")
+# Add a new bookmark
+_bm_add() {
+  local item="${1:-$(pwd)}"
+  _bm_init
+  if grep -Fxq "$item" "$BM_FILE"; then
+    echo "Bookmark already exists: $item"
   else
-    bookmark=$(cat "$BM_FILE" | grep -iE "$1" | head -n 1)
+    echo "$item" >> "$BM_FILE"
   fi
-  echo "$bookmark"
-}
-
-_bm_change_directory() {
-  bookmark=$(_bm_get_one "$1")
-  if [[ ! -z "$bookmark" && -d "$bookmark" ]]; then
-    cd "$bookmark"
-  fi
-}
-
-# remove:
-_bm_remove() {
-  sed -i "$1d" "$BM_FILE"
   _bm_list
 }
 
-while test $# -ge 0; do
-  case "$1" in
-    f)
-      shift
-      _bm_overwrite_bookmark_file "$1"
-      shift
-      ;;
-    h)
-      _bm_help
-      $EXIT
-      ;;
-    a)
-      _bm_add "$2"
-      $EXIT
-      ;;
-    l)
-      _bm_list
-      $EXIT
-      ;;
-    i)
-      _bm_get_by_index "$2"
-      $EXIT
-      ;;
-    g)
-      _bm_get_by_grep "$2"
-      $EXIT
-      ;;
-    o)
-      _bm_get_one "$2"
-      $EXIT
-      ;;
-    r)
-      _bm_remove "$2"
-      $EXIT
-      ;;
-    *)
-      if [ "$0" != "$BASH_SOURCE" ]; then
-        alias b="${BASH_SOURCE[0]}"
-        alias c=_bm_change_directory
+# Remove a bookmark by index
+_bm_remove() {
+  local index="$1"
+  if [[ ! "$index" =~ ^[0-9]+$ ]]; then
+    echo "Error: numeric index required" >&2
+    return 1
+  fi
+  _bm_init
+  local tmp_file
+  tmp_file=$(mktemp)
+  sed "${index}d" "$BM_FILE" > "$tmp_file" && mv "$tmp_file" "$BM_FILE"
+  _bm_list
+}
+
+# Purge non-existent directory bookmarks
+_bm_purge() {
+  _bm_init
+  local tmp_file
+  tmp_file=$(mktemp)
+  local count=0
+  while IFS= read -r line || [[ -n "$line" ]]; do
+    if [[ "$line" =~ ^(https?|ftp):// ]]; then
+      # Keep URLs
+      echo "$line" >> "$tmp_file"
+    elif [[ "$line" =~ ^/ ]]; then
+      # Absolute path
+      if [[ -e "$line" ]]; then
+        echo "$line" >> "$tmp_file"
       else
-        if [ ! -z "$1" ]; then
-          _bm_get_one "$1"
-        else
-          _bm_list 
-        fi
-        EXIT=exit
+        echo "Removing invalid path: $line"
+        ((count++))
       fi
-      $EXIT
+    else
+      # Other strings, keep them
+      echo "$line" >> "$tmp_file"
+    fi
+  done < "$BM_FILE"
+  mv "$tmp_file" "$BM_FILE"
+  echo "Purged $count invalid bookmarks."
+  _bm_list
+}
+
+# Search for bookmarks
+_bm_search() {
+  _bm_init
+  _bm_list | grep -i "$1"
+}
+
+# Get a single bookmark by index or search string
+_bm_get_one() {
+  _bm_init
+  local query="$1"
+  if [[ -z "$query" ]]; then
+    return 1
+  fi
+  if [[ "$query" =~ ^[0-9]+$ ]]; then
+    local count
+    count=$(wc -l < "$BM_FILE")
+    if (( query > 0 && query <= count )); then
+      sed -n "${query}p" "$BM_FILE"
+    else
+      echo "Error: index $query out of range (1-$count)" >&2
+      return 1
+    fi
+  else
+    grep -iE -m 1 "$query" "$BM_FILE"
+  fi
+}
+
+# Change directory to a bookmarked path
+_bm_change_directory() {
+  local bookmark
+  bookmark=$(_bm_get_one "$1")
+  if [[ -n "$bookmark" ]]; then
+    if [[ -d "$bookmark" ]]; then
+      # Use builtin cd
+      builtin cd "$bookmark" || return
+    else
+      echo "Not a directory: $bookmark" >&2
+      return 1
+    fi
+  else
+    # Error already printed by _bm_get_one if index out of range
+    # but for search with no match:
+    if [[ ! "$1" =~ ^[0-9]+$ ]]; then
+      echo "No bookmark matching: $1" >&2
+    fi
+    return 1
+  fi
+}
+
+# Main management function
+_bm_main() {
+  case "$1" in
+    f) export BM_FILE="$2" ;;
+    a) _bm_add "$2" ;;
+    l) _bm_list ;;
+    i) _bm_get_one "$2" ;;
+    g) _bm_search "$2" ;;
+    r) _bm_remove "$2" ;;
+    p) _bm_purge ;;
+    h) _bm_help ;;
+    *)
+      if [[ -n "$1" ]]; then
+        _bm_get_one "$1"
+      else
+        _bm_list
+      fi
       ;;
   esac
-done
+}
+
+# Handle sourcing vs execution
+if [[ "$0" != "$BASH_SOURCE" ]]; then
+  # Sourced: define aliases/functions for the shell
+  alias b='_bm_main'
+  alias c='_bm_change_directory'
+else
+  # Executed as script: run the main function
+  _bm_main "$@"
+fi
